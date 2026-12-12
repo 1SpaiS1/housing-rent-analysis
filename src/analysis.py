@@ -1,32 +1,86 @@
 ﻿from load_data import load_data, BASE_DIR
 
 
+def average(values):
+    if not values:
+        return None
+
+    return sum(values) / len(values)
+
+
+def format_value(value):
+    if value is None:
+        return "Нет данных"
+
+    return f"{value:.2f}"
+
+
 def average_rent(data):
-    total = 0
+    return average([item["rent"] for item in data])
+
+
+def average_price_per_meter(data):
+    values = []
 
     for item in data:
-        total += item["rent"]
+        price = item["price_per_meter"]
 
-    return total / len(data)
+        if price is not None and price > 0:
+            values.append(price)
+
+    return average(values)
 
 
-def rent_by_zone(data):
+def average_price_spread(data):
+    values = []
+
+    for item in data:
+        low = item["price_low"]
+        high = item["price_high"]
+
+        if low is not None and high is not None:
+            values.append(high - low)
+
+    return average(values)
+
+
+def district_statistics(data):
     groups = {}
 
     for item in data:
-        zone = item["zone"]
+        district = item["district"]
 
-        if zone not in groups:
-            groups[zone] = []
+        if district == "Не определен":
+            continue
 
-        groups[zone].append(item["rent"])
+        if district not in groups:
+            groups[district] = []
+
+        groups[district].append(item)
 
     result = {}
 
-    for zone in groups:
-        result[zone] = sum(groups[zone]) / len(groups[zone])
+    for district, items in groups.items():
+        result[district] = {
+            "rent": average_rent(items),
+            "price_per_meter": average_price_per_meter(items),
+            "distance": average([
+                item["distance"] for item in items
+            ]),
+            "spread": average_price_spread(items),
+            "count": len(items)
+        }
 
     return result
+
+
+def rent_by_district(data):
+    statistics = district_statistics(data)
+
+    return {
+        name: values["rent"]
+        for name, values in statistics.items()
+    }
 
 
 def rent_by_period(data):
@@ -42,97 +96,115 @@ def rent_by_period(data):
 
             groups[period].append(item["rent"])
 
-    result = {}
-
-    for period in sorted(groups):
-        result[period] = sum(groups[period]) / len(groups[period])
-
-    return result
-
-
-def average_price_per_meter(data):
-    prices = []
-
-    for item in data:
-        if item["price_per_meter"] > 0:
-            prices.append(item["price_per_meter"])
-
-    return sum(prices) / len(prices)
-
-
-def average_price_spread(data):
-    spreads = []
-
-    for item in data:
-        spread = item["price_high"] - item["price_low"]
-        spreads.append(spread)
-
-    return sum(spreads) / len(spreads)
+    return {
+        period: average(groups[period])
+        for period in sorted(groups)
+    }
 
 
 def main():
     all_data = load_data()
 
-    data = []
+    periods_data = [
+        item for item in all_data
+        if len(item["months"]) == 2
+    ]
 
-    for item in all_data:
-        if len(item["months"]) == 2:
-            data.append(item)
+    data = [
+        item for item in periods_data
+        if item["district"] != "Не определен"
+    ]
 
-    zones = rent_by_zone(data)
+    districts = district_statistics(data)
     periods = rent_by_period(data)
 
-    best_zone = max(zones, key=zones.get)
-    cheapest_zone = min(zones, key=zones.get)
+    ranking = sorted(
+        districts,
+        key=lambda name: districts[name]["rent"],
+        reverse=True
+    )
+
+    best = ranking[0]
+    cheapest = ranking[-1]
+
+    best_price = districts[best]["rent"]
+    cheapest_price = districts[cheapest]["rent"]
+
+    difference = best_price - cheapest_price
+    percent = difference / cheapest_price * 100
 
     answers = []
 
     answers.append("АНАЛИЗ АРЕНДЫ ЖИЛЬЯ В РОСТОВЕ-НА-ДОНУ")
-    answers.append("=" * 50)
+    answers.append("=" * 65)
 
-    answers.append(f"\nВсего записей в CSV: {len(all_data)}")
-    answers.append(f"Записей за двухмесячные периоды: {len(data)}")
+    answers.append(f"\nВсего записей: {len(all_data)}")
+    answers.append(f"Двухмесячных записей: {len(periods_data)}")
+    answers.append(f"Записей для сравнения: {len(data)}")
+
+    answers.append(
+        f"Исключено записей: {len(periods_data) - len(data)}"
+    )
 
     answers.append(
         f"\nСреднее медианных цен аренды: "
         f"{average_rent(data):.2f} руб."
     )
 
-    answers.append(f"\nСамая дорогая зона: {best_zone}")
-    answers.append(f"Средняя цена: {zones[best_zone]:.2f} руб.")
+    answers.append("\nРЕЙТИНГ РАЙОНОВ ПО СТОИМОСТИ АРЕНДЫ")
+    answers.append("-" * 65)
 
-    answers.append("\nСредняя медианная аренда по зонам:")
+    for index, name in enumerate(ranking, start=1):
+        stats = districts[name]
 
-    for zone in zones:
-        answers.append(f"{zone}: {zones[zone]:.2f} руб.")
+        answers.append(f"\n{index}. {name} район")
+        answers.append(
+            f"   Аренда: {stats['rent']:.2f} руб."
+        )
+        answers.append(
+            f"   Цена за м2: "
+            f"{format_value(stats['price_per_meter'])} руб."
+        )
+        answers.append(
+            f"   Расстояние до центра: "
+            f"{stats['distance']:.2f} км"
+        )
+        answers.append(
+            f"   Межквартильный размах: "
+            f"{format_value(stats['spread'])} руб."
+        )
+        answers.append(
+            f"   Количество записей: {stats['count']}"
+        )
 
-    answers.append("\nСредняя медианная аренда по периодам:")
-
-    for period in periods:
-        answers.append(f"{period}: {periods[period]:.2f} руб.")
-
-    answers.append("\nСравнение двух зон:")
+    answers.append("\nСРАВНЕНИЕ РАЙОНОВ")
+    answers.append("-" * 65)
 
     answers.append(
-        f"{best_zone}: {zones[best_zone]:.2f} руб."
+        f"Самый дорогой: {best} - {best_price:.2f} руб."
     )
 
     answers.append(
-        f"{cheapest_zone}: {zones[cheapest_zone]:.2f} руб."
+        f"Самый дешевый: {cheapest} - {cheapest_price:.2f} руб."
     )
-
-    difference = zones[best_zone] - zones[cheapest_zone]
 
     answers.append(f"Разница: {difference:.2f} руб.")
+    answers.append(f"Разница в процентах: {percent:.2f}%")
+
+    answers.append("\nДИНАМИКА АРЕНДЫ")
+    answers.append("-" * 65)
+
+    for period, price in periods.items():
+        answers.append(f"{period}: {price:.2f} руб.")
 
     answers.append(
-        f"\nСреднее медианных цен за 1 м2: "
-        f"{average_price_per_meter(data):.2f} руб."
+        f"\nСредняя цена за м2: "
+        f"{format_value(average_price_per_meter(data))} руб."
     )
 
     answers.append(
-        f"Средний межквартильный размах цен: "
-        f"{average_price_spread(data):.2f} руб."
+        f"Средний межквартильный размах: "
+        f"{format_value(average_price_spread(data))} руб."
     )
 
     text = "\n".join(answers)
