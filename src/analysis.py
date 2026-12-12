@@ -49,3 +49,17 @@ def rent_by_month(data):
         result[month] = sum(groups[month]) / len(groups[month])
 
     return result
+
+
+# Average rent per square meter
+def average_price_per_meter(data):
+    prices = []
+
+    for apartment in data:
+        area = apartment["size"] * 0.09290304
+
+        if area > 0:
+            price = apartment["rent"] / area
+            prices.append(price)
+
+    return sum(prices) / len(prices)
