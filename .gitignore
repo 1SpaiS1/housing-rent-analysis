@@ -223,3 +223,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 data/russia_real_estate.csv
+data/districts.json
+data/districts_new.json
+data/kirovsky.json
