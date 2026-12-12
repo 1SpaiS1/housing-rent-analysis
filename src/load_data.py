@@ -3,18 +3,14 @@ import ast
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-CSV_PATH = BASE_DIR / "data" / "source.csv"
+CSV_PATH = BASE_DIR / "data" / "source_with_districts.csv"
 
 
-def get_zone(distance):
-    if distance < 2:
-        return "Центр"
-    elif distance < 5:
-        return "Ближняя зона"
-    elif distance < 10:
-        return "Средняя зона"
-    else:
-        return "Окраины"
+def optional_float(value):
+    if value:
+        return float(value)
+
+    return None
 
 
 def load_data():
@@ -30,17 +26,15 @@ def load_data():
             if not row["city_center_distance"]:
                 continue
 
-            distance = float(row["city_center_distance"]) / 1000
-
             apartment = {
                 "cluster_id": row["cluster_id"],
                 "months": ast.literal_eval(row["months"]),
+                "district": row["district"],
                 "rent": float(row["prices_50"]),
-                "distance": distance,
-                "zone": get_zone(distance),
-                "price_per_meter": float(row["prices_50_meter"] or 0),
-                "price_low": float(row["prices_25"] or row["prices_50"]),
-                "price_high": float(row["prices_75"] or row["prices_50"]),
+                "distance": float(row["city_center_distance"]) / 1000,
+                "price_per_meter": optional_float(row["prices_50_meter"]),
+                "price_low": optional_float(row["prices_25"]),
+                "price_high": optional_float(row["prices_75"]),
                 "listings": int(float(row["property_listings_total"] or 0))
             }
 
@@ -53,7 +47,6 @@ if __name__ == "__main__":
     data = load_data()
 
     print("Количество записей:", len(data))
-    print("Первые три записи:")
 
     for apartment in data[:3]:
         print(apartment)
